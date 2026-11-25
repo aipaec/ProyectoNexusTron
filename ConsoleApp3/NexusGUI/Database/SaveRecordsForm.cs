@@ -1,4 +1,3 @@
-using System.Data;
 using System.Diagnostics;
 using Microsoft.Data.SqlClient;
 
@@ -7,23 +6,7 @@ namespace NexusGUI.Database;
 /// <summary>Gestor visual de partidas guardadas de NOCTRYX.</summary>
 public sealed class SaveRecordsForm : Form
 {
-    private sealed record Partida(int Id, string Nombre, string Mapa, int Integridad,
-        float? PosicionX, float? PosicionY, DateTime FechaGuardado)
-    {
-        public bool Cargable => PosicionX.HasValue && PosicionY.HasValue;
-    }
-
-    private static readonly string connectionString = new SqlConnectionStringBuilder
-    {
-        DataSource = Environment.GetEnvironmentVariable("NOCTRYX_LOCALDB_SERVER")
-            ?? @"(localdb)\MSSQLLocalDB",
-        InitialCatalog = "NOCTRYX_H4",
-        IntegratedSecurity = true,
-        Encrypt = true,
-        TrustServerCertificate = true,
-        ConnectTimeout = 4
-    }.ConnectionString;
-
+    private readonly SaveRecordsRepository repository = new();
     private readonly Func<GameProgressSnapshot> capturarProgreso;
     private readonly Func<GameProgressSnapshot, string?> restaurarProgreso;
     private readonly Font fuenteLista = new("Consolas", 10f, FontStyle.Regular);
@@ -201,7 +184,7 @@ public sealed class SaveRecordsForm : Form
         if (e.Index < 0 || e.Index >= listaPartidas.Items.Count)
             return;
 
-        var partida = (Partida)listaPartidas.Items[e.Index]!;
+        var partida = (SavedGameRecord)listaPartidas.Items[e.Index]!;
         Rectangle rect = Rectangle.Inflate(e.Bounds, -3, -3);
         bool seleccionada = (e.State & DrawItemState.Selected) != 0;
         e.Graphics.FillRectangle(seleccionada ? tarjetaSeleccionadaBrush : tarjetaBrush, rect);
@@ -230,40 +213,26 @@ public sealed class SaveRecordsForm : Form
     {
         try
         {
-            using var connection = new SqlConnection(connectionString);
-            using var adapter = new SqlDataAdapter(
-                "SELECT RegistroId, Nombre, Mapa, Integridad, PosicionX, PosicionY, FechaGuardado FROM dbo.RegistrosPartida ORDER BY FechaGuardado DESC;",
-                connection);
-            var datos = new DataTable();
-            adapter.Fill(datos);
+            IReadOnlyList<SavedGameRecord> partidas = repository.GetAll();
             listaPartidas.BeginUpdate();
             listaPartidas.Items.Clear();
-            foreach (DataRow fila in datos.Rows)
-            {
-                listaPartidas.Items.Add(new Partida(
-                    Convert.ToInt32(fila["RegistroId"]),
-                    Convert.ToString(fila["Nombre"]) ?? "PARTIDA SIN NOMBRE",
-                    Convert.ToString(fila["Mapa"]) ?? "",
-                    Convert.ToInt32(fila["Integridad"]),
-                    fila["PosicionX"] == DBNull.Value ? null : Convert.ToSingle(fila["PosicionX"]),
-                    fila["PosicionY"] == DBNull.Value ? null : Convert.ToSingle(fila["PosicionY"]),
-                    Convert.ToDateTime(fila["FechaGuardado"])));
-            }
+            foreach (SavedGameRecord partida in partidas)
+                listaPartidas.Items.Add(partida);
             listaPartidas.EndUpdate();
             selectedId = null;
             if (idASeleccionar.HasValue)
             {
                 for (int i = 0; i < listaPartidas.Items.Count; i++)
                 {
-                    if (((Partida)listaPartidas.Items[i]!).Id != idASeleccionar.Value)
+                    if (((SavedGameRecord)listaPartidas.Items[i]!).Id != idASeleccionar.Value)
                         continue;
                     listaPartidas.SelectedIndex = i;
                     break;
                 }
             }
-            estado.Text = listaPartidas.Items.Count == 0
+            estado.Text = partidas.Count == 0
                 ? "No hay partidas guardadas. Escribe una identificación y guarda la partida actual."
-                : $"{listaPartidas.Items.Count} memoria(s) disponibles. Selecciona una para cargar, actualizar o eliminar.";
+                : $"{partidas.Count} memoria(s) disponibles. Selecciona una para cargar, actualizar o eliminar.";
             ActualizarSeleccion();
         }
         catch (SqlException ex)
@@ -278,7 +247,7 @@ public sealed class SaveRecordsForm : Form
 
     private void ActualizarSeleccion()
     {
-        if (listaPartidas.SelectedItem is Partida partida)
+        if (listaPartidas.SelectedItem is SavedGameRecord partida)
         {
             selectedId = partida.Id;
             nombrePartida.Text = partida.Nombre;
@@ -336,39 +305,7 @@ public sealed class SaveRecordsForm : Form
 
         try
         {
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-            using SqlTransaction transaction = connection.BeginTransaction();
-            try
-            {
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                if (selectedId.HasValue)
-                {
-                    command.CommandText = "UPDATE dbo.RegistrosPartida SET Nombre=@nombre, Mapa=@mapa, Integridad=@integridad, PosicionX=@x, PosicionY=@y, FechaGuardado=SYSUTCDATETIME() WHERE RegistroId=@id;";
-                    command.Parameters.Add("@id", SqlDbType.Int).Value = selectedId.Value;
-                }
-                else
-                {
-                    command.CommandText = "INSERT INTO dbo.RegistrosPartida (Nombre, Mapa, Integridad, PosicionX, PosicionY) VALUES (@nombre, @mapa, @integridad, @x, @y); SELECT CONVERT(int, SCOPE_IDENTITY());";
-                }
-                command.Parameters.Add("@nombre", SqlDbType.NVarChar, 60).Value = nombre;
-                command.Parameters.Add("@mapa", SqlDbType.NVarChar, 30).Value = snapshot.Map;
-                command.Parameters.Add("@integridad", SqlDbType.Int).Value = snapshot.Integrity;
-                command.Parameters.Add("@x", SqlDbType.Real).Value = snapshot.PositionX;
-                command.Parameters.Add("@y", SqlDbType.Real).Value = snapshot.PositionY;
-                object? result = command.ExecuteScalar();
-                if (!selectedId.HasValue && result is not null && result != DBNull.Value)
-                    selectedId = Convert.ToInt32(result);
-                transaction.Commit();
-            }
-            catch
-            {
-                try { transaction.Rollback(); } catch (SqlException) { }
-                throw;
-            }
-
-            int? idGuardado = selectedId;
+            int? idGuardado = repository.Save(nombre, snapshot, selectedId);
             estado.Text = "Partida guardada: mapa, posición e integridad de ECHO-0 actualizados.";
             CargarPartidas(idGuardado);
         }
@@ -383,7 +320,7 @@ public sealed class SaveRecordsForm : Form
 
     private void CargarPartidaSeleccionada()
     {
-        if (listaPartidas.SelectedItem is not Partida partida || !partida.Cargable)
+        if (listaPartidas.SelectedItem is not SavedGameRecord partida || !partida.Cargable)
             return;
 
         var snapshot = new GameProgressSnapshot(partida.Mapa, partida.PosicionX!.Value,
@@ -402,7 +339,7 @@ public sealed class SaveRecordsForm : Form
 
     private void EliminarPartida()
     {
-        if (listaPartidas.SelectedItem is not Partida partida)
+        if (listaPartidas.SelectedItem is not SavedGameRecord partida)
             return;
         if (MessageBox.Show(this, $"¿Eliminar la partida «{partida.Nombre}»? Esta acción no se puede deshacer.",
                 "Confirmar eliminación", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
@@ -411,23 +348,7 @@ public sealed class SaveRecordsForm : Form
 
         try
         {
-            using var connection = new SqlConnection(connectionString);
-            connection.Open();
-            using SqlTransaction transaction = connection.BeginTransaction();
-            try
-            {
-                using var command = new SqlCommand(
-                    "DELETE FROM dbo.RegistrosPartida WHERE RegistroId=@id;", connection, transaction);
-                command.Parameters.Add("@id", SqlDbType.Int).Value = partida.Id;
-                command.ExecuteNonQuery();
-                transaction.Commit();
-            }
-            catch
-            {
-                try { transaction.Rollback(); } catch (SqlException) { }
-                throw;
-            }
-
+            repository.Delete(partida.Id);
             estado.Text = "Partida eliminada.";
             nombrePartida.Clear();
             CargarPartidas(null);
