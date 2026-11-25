@@ -127,9 +127,6 @@ namespace NexusGUI.Gameplay
         private const float AlcanceAtaque = 62f;
         private const float RadioDeteccionCentinela = 180f;
         private const float PasoFijo = 1f / 60f;
-        private const float Gravedad = 1750f;
-        private const float ImpulsoSalto = -650f;
-        private const float VelocidadHorizontal = 300f;
         private static readonly RectangleF[] botonesMenuPrincipal =
         {
             new(500f, 340f, 280f, 54f), new(500f, 410f, 280f, 54f),
@@ -368,6 +365,7 @@ namespace NexusGUI.Gameplay
         private bool ataqueMirandoDerecha = true;
         private bool ataqueImpactoResuelto;
         private float jugadorX = 150f;
+        private float velocidadX;
         private float jugadorY = SueloY - AltoJugador;
         private float velocidadY;
         private float camaraX;

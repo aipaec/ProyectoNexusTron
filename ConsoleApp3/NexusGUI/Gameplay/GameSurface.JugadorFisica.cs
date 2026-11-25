@@ -16,6 +16,7 @@ namespace NexusGUI.Gameplay
             saltoPulsado = false;
             teclaAtaquePulsada = false;
             teclaInteraccionPulsada = false;
+            velocidadX = 0f;
         }
 
         private void CapturarTeclasMantenidas()
@@ -30,14 +31,31 @@ namespace NexusGUI.Gameplay
         private void ActualizarFisica(float delta)
         {
             if (!PuedeMoverse)
+            {
+                velocidadX = 0f;
                 return;
+            }
 
             float pieAnterior = jugadorY + AltoJugador;
             float direccion = (derechaPulsada ? 1f : 0f) - (izquierdaPulsada ? 1f : 0f);
-            jugadorX = Math.Clamp(
-                jugadorX + direccion * VelocidadHorizontal * delta,
-                0f,
-                AnchoMapaActual - AnchoJugador);
+            float velocidadObjetivo = direccion * VelocidadMaximaHorizontal;
+            float tasaAjuste;
+            if (direccion == 0f)
+                tasaAjuste = enSuelo ? FrenadoHorizontalSuelo : FrenadoHorizontalAire;
+            else if (velocidadX != 0f && Math.Sign(velocidadX) != Math.Sign(direccion))
+                tasaAjuste = enSuelo ? CambioDireccionSuelo : CambioDireccionAire;
+            else
+                tasaAjuste = enSuelo ? AceleracionHorizontalSuelo : AceleracionHorizontalAire;
+
+            float diferenciaVelocidad = velocidadObjetivo - velocidadX;
+            velocidadX += Math.Clamp(diferenciaVelocidad,
+                -tasaAjuste * delta, tasaAjuste * delta);
+
+            float limiteHorizontal = AnchoMapaActual - AnchoJugador;
+            jugadorX = Math.Clamp(jugadorX + velocidadX * delta, 0f, limiteHorizontal);
+            if ((jugadorX <= 0f && velocidadX < 0f) ||
+                (jugadorX >= limiteHorizontal && velocidadX > 0f))
+                velocidadX = 0f;
 
             velocidadY += Gravedad * delta;
             jugadorY += velocidadY * delta;
@@ -99,6 +117,7 @@ namespace NexusGUI.Gameplay
         {
             jugadorX = mapaActual == MapaActivo.CiudadEnColapso ? 150f : 80f;
             jugadorY = PlataformasActivas[0].Top - AltoJugador;
+            velocidadX = 0f;
             velocidadY = 0f;
             enSuelo = true;
             camaraX = 0f;
