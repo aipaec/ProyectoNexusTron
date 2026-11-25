@@ -80,6 +80,7 @@ namespace NexusGUI.Gameplay
             saltoPulsado = false;
             teclaAtaquePulsada = false;
             velocidadY = 0f;
+            RestablecerTemporizadoresSalto();
             ataqueActivoRestante = 0f;
             reloj.Restart();
         }

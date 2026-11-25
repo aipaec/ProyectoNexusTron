@@ -13,4 +13,7 @@ public sealed partial class GameSurface
     private const float AceleracionHorizontalAire = 3000f;
     private const float FrenadoHorizontalAire = 1400f;
     private const float CambioDireccionAire = 2300f;
+
+    private const float DuracionCoyote = 0.10f;
+    private const float DuracionBufferSalto = 0.12f;
 }

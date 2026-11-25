@@ -17,6 +17,31 @@ namespace NexusGUI.Gameplay
             teclaAtaquePulsada = false;
             teclaInteraccionPulsada = false;
             velocidadX = 0f;
+            RestablecerTemporizadoresSalto();
+        }
+
+        private void SolicitarSalto()
+        {
+            tiempoSaltoEnBuffer = DuracionBufferSalto;
+            IntentarConsumirSaltoEnBuffer();
+        }
+
+        private void IntentarConsumirSaltoEnBuffer()
+        {
+            if (tiempoSaltoEnBuffer <= 0f ||
+                (!enSuelo && tiempoCoyoteRestante <= 0f))
+                return;
+
+            velocidadY = ImpulsoSalto;
+            enSuelo = false;
+            tiempoCoyoteRestante = 0f;
+            tiempoSaltoEnBuffer = 0f;
+        }
+
+        private void RestablecerTemporizadoresSalto()
+        {
+            tiempoCoyoteRestante = 0f;
+            tiempoSaltoEnBuffer = 0f;
         }
 
         private void CapturarTeclasMantenidas()
@@ -35,6 +60,12 @@ namespace NexusGUI.Gameplay
                 velocidadX = 0f;
                 return;
             }
+
+            bool estabaEnSuelo = enSuelo;
+            tiempoCoyoteRestante = estabaEnSuelo
+                ? DuracionCoyote
+                : Math.Max(0f, tiempoCoyoteRestante - delta);
+            tiempoSaltoEnBuffer = Math.Max(0f, tiempoSaltoEnBuffer - delta);
 
             float pieAnterior = jugadorY + AltoJugador;
             float direccion = (derechaPulsada ? 1f : 0f) - (izquierdaPulsada ? 1f : 0f);
@@ -88,6 +119,7 @@ namespace NexusGUI.Gameplay
                 jugadorY = alturaAterrizaje.Value - AltoJugador;
                 velocidadY = 0f;
                 enSuelo = true;
+                tiempoCoyoteRestante = DuracionCoyote;
             }
             else if (jugadorY > AltoVista + 160f)
             {
@@ -96,6 +128,8 @@ namespace NexusGUI.Gameplay
                 ReiniciarEnInicio();
                 return;
             }
+
+            IntentarConsumirSaltoEnBuffer();
 
             if (new RectangleF(jugadorX, jugadorY, AnchoJugador, AltoJugador)
                 .IntersectsWith(puertaFinal))
@@ -119,6 +153,7 @@ namespace NexusGUI.Gameplay
             jugadorY = PlataformasActivas[0].Top - AltoJugador;
             velocidadX = 0f;
             velocidadY = 0f;
+            RestablecerTemporizadoresSalto();
             enSuelo = true;
             camaraX = 0f;
         }

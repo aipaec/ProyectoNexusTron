@@ -50,6 +50,7 @@ namespace NexusGUI.Gameplay
                 ataqueActivoRestante = 0f;
                 velocidadY = 0f;
                 ecoEnZonaGrieta = false;
+                RestablecerTemporizadoresSalto();
             }
         }
 

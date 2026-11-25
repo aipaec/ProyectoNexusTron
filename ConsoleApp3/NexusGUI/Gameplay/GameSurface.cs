@@ -357,6 +357,8 @@ namespace NexusGUI.Gameplay
         private bool saltoPulsado;
         private bool teclaAtaquePulsada;
         private bool enSuelo = true;
+        private float tiempoCoyoteRestante;
+        private float tiempoSaltoEnBuffer;
         private bool derrotado;
         private int integridadJugador = IntegridadMaximaJugador;
         private float invulnerabilidadRestante;

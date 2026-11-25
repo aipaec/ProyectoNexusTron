@@ -224,11 +224,7 @@ namespace NexusGUI.Gameplay
                     if (PuedeMoverse && !saltoPulsado && !bloquearSaltoHastaSoltar)
                     {
                         saltoPulsado = true;
-                        if (enSuelo)
-                        {
-                            velocidadY = ImpulsoSalto;
-                            enSuelo = false;
-                        }
+                        SolicitarSalto();
                     }
                     e.Handled = true;
                     e.SuppressKeyPress = true;
